@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pagebrief: paid page summarizer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,sans-serif;background:#0e0f13;color:#e8e8ee}
+main{max-width:760px;margin:0 auto;padding:32px 20px}h1{margin:0 0 4px;font-size:28px}p.sub{color:#9a9aa8;margin:0 0 24px}
+.card{background:#171923;border:1px solid #262938;border-radius:12px;padding:20px;margin-bottom:20px}
+form{display:flex;gap:8px}input{flex:1;padding:12px;border-radius:8px;border:1px solid #333749;background:#0e0f13;color:inherit;font-size:16px}
+button{padding:12px 18px;border:0;border-radius:8px;background:#7c5cff;color:#fff;font-size:16px;cursor:pointer}button.alt{background:#262938}button:disabled{opacity:.5}
+#out{white-space:pre-wrap;margin-top:16px}#err{color:#ff7a7a;margin-top:12px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin-top:12px}.grid div{background:#0e0f13;border-radius:8px;padding:12px}.grid b{display:block;font-size:20px}.grid span{color:#9a9aa8;font-size:13px}
+.tier{padding:3px 10px;border-radius:99px;background:#262938;font-size:13px}.pos{color:#5ee59a}.neg{color:#ff7a7a}
+</style></head><body><main>
+<h1>Pagebrief</h1><p class="sub">Paste a link, get a summary. It earns per use and pays for its own hosting.</p>
+<div class="card"><div class="row"><div>Credits: <b id="credits">…</b></div><button class="alt" id="buy"></button></div>
+<form id="f"><input id="url" type="url" placeholder="https://example.com/article" required><button id="go">Summarize</button></form>
+<div id="err"></div><div id="out"></div></div>
+<div class="card"><div class="row"><b>Self-funding ledger</b><span class="tier" id="tier"></span></div>
+<div class="grid"><div><b id="rev"></b><span>Revenue</span></div><div><b id="cost"></b><span>Costs (hosting + AI)</span></div><div><b id="net"></b><span>Net</span></div><div><b id="calls"></b><span>Summaries</span></div></div>
+<p class="sub" id="mode" style="margin:12px 0 0;font-size:13px"></p></div>
+</main><script>
+const uid=localStorage.uid||(localStorage.uid=crypto.randomUUID());const $=i=>document.getElementById(i);const usd=n=>(n<0?"-":"")+"$"+Math.abs(n).toFixed(2);
+async function load(){const s=await (await fetch("/api/state?uid="+uid)).json();$("credits").textContent=s.credits;
+$("buy").textContent=`Buy ${s.packCredits} credits · $${s.priceUsd.toFixed(2)}`;$("rev").textContent=usd(s.revenue);$("cost").textContent=usd(s.costs);
+$("net").textContent=usd(s.net);$("net").className=s.net>=0?"pos":"neg";$("calls").textContent=s.calls;$("tier").textContent=s.tier;
+$("mode").textContent=(s.stripe?"Payments: live via Stripe.":"Payments: demo mode, no real money until a Stripe key is added.")+(s.ready?"":" AI key missing.");}
+$("f").onsubmit=async e=>{e.preventDefault();$("err").textContent="";$("out").textContent="Reading the page…";$("go").disabled=true;
+const r=await fetch("/api/summarize",{method:"POST",body:JSON.stringify({uid,url:$("url").value})});const j=await r.json();$("go").disabled=false;
+$("out").textContent=j.summary||"";$("err").textContent=j.error||"";load()};
+$("buy").onclick=async()=>{const j=await (await fetch("/api/buy",{method:"POST",body:JSON.stringify({uid})})).json();if(j.url)location=j.url;else load()};
+const p=new URLSearchParams(location.search).get("paid");(async()=>{if(p){await fetch("/api/confirm?session="+p);history.replaceState({},"","/")}load()})();
+</script></body></html>
