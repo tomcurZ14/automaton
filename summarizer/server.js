@@ -20,6 +20,7 @@ const LLM = PROVIDERS.find((p) => p.key);
 const LLM_KEY = LLM?.key;
 const LLM_URL = LLM?.url;
 const MODEL = process.env.LLM_MODEL || LLM?.model;
+const STRIPE = process.env.STRIPE_SECRET_KEY;
 const PRICE_CENTS = Number(process.env.PACK_PRICE_CENTS || 500); // price of one pack
 const PACK_CREDITS = Number(process.env.PACK_CREDITS || 5);
 const FREE_CREDITS = Number(process.env.FREE_CREDITS || 2);
