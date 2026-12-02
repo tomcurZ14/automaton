@@ -8,9 +8,12 @@ import { fileURLToPath } from "node:url";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
+const OPENAI = process.env.OPENAI_API_KEY;
 const GROQ = process.env.GROQ_API_KEY;
+const LLM_KEY = OPENAI || GROQ;
+const LLM_URL = OPENAI ? "https://api.openai.com/v1/chat/completions" : "https://api.groq.com/openai/v1/chat/completions";
 const STRIPE = process.env.STRIPE_SECRET_KEY;
-const MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-20b";
+const MODEL = process.env.LLM_MODEL || (OPENAI ? "gpt-4o-mini" : "openai/gpt-oss-20b");
 const PRICE_CENTS = Number(process.env.PACK_PRICE_CENTS || 500); // price of one pack
 const PACK_CREDITS = Number(process.env.PACK_CREDITS || 5);
 const FREE_CREDITS = Number(process.env.FREE_CREDITS || 2);
@@ -58,9 +61,9 @@ async function fetchPage(u) {
 }
 
 async function summarize(text) {
-  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+  const r = await fetch(LLM_URL, {
     method: "POST",
-    headers: { authorization: `Bearer ${GROQ}`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${LLM_KEY}`, "content-type": "application/json" },
     signal: AbortSignal.timeout(30000),
     body: JSON.stringify({ model: MODEL, temperature: 0.3, messages: [
       { role: "system", content: "Summarize the web page text. Output a one-sentence TL;DR, then 3 to 5 bullet key points. Be factual and concise." },
@@ -82,11 +85,11 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
 http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, "http://x");
-    if (u.pathname === "/api/state") return json(res, 200, { ...stats(), credits: user(u.searchParams.get("uid") || "anon").credits, ready: !!GROQ });
+    if (u.pathname === "/api/state") return json(res, 200, { ...stats(), credits: user(u.searchParams.get("uid") || "anon").credits, ready: !!LLM_KEY });
     if (u.pathname === "/api/summarize" && req.method === "POST") {
       const { uid, url } = await body(req);
       if (!uid) return json(res, 400, { error: "Missing user id." });
-      if (!GROQ) return json(res, 503, { error: "GROQ_API_KEY is not set." });
+      if (!LLM_KEY) return json(res, 503, { error: "OPENAI_API_KEY (or GROQ_API_KEY) is not set." });
       const usr = user(uid);
       if (usr.credits < 1) return json(res, 402, { error: "Out of credits. Buy a pack to continue." });
       usr.credits--; save();
