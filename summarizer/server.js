@@ -8,12 +8,18 @@ import { fileURLToPath } from "node:url";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
-const OPENAI = process.env.OPENAI_API_KEY;
-const GROQ = process.env.GROQ_API_KEY;
-const LLM_KEY = OPENAI || GROQ;
-const LLM_URL = OPENAI ? "https://api.openai.com/v1/chat/completions" : "https://api.groq.com/openai/v1/chat/completions";
-const STRIPE = process.env.STRIPE_SECRET_KEY;
-const MODEL = process.env.LLM_MODEL || (OPENAI ? "gpt-4o-mini" : "openai/gpt-oss-20b");
+// First provider with a key set wins. Free tiers first; OpenAI (paid) last.
+const PROVIDERS = [
+  { name: "gemini", key: process.env.GEMINI_API_KEY, url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-3.5-flash", free: true },
+  { name: "cerebras", key: process.env.CEREBRAS_API_KEY, url: "https://api.cerebras.ai/v1/chat/completions", model: "llama-3.3-70b", free: true },
+  { name: "mistral", key: process.env.MISTRAL_API_KEY, url: "https://api.mistral.ai/v1/chat/completions", model: "mistral-small-latest", free: true },
+  { name: "groq", key: process.env.GROQ_API_KEY, url: "https://api.groq.com/openai/v1/chat/completions", model: "openai/gpt-oss-20b", free: true },
+  { name: "openai", key: process.env.OPENAI_API_KEY, url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", free: false },
+];
+const LLM = PROVIDERS.find((p) => p.key);
+const LLM_KEY = LLM?.key;
+const LLM_URL = LLM?.url;
+const MODEL = process.env.LLM_MODEL || LLM?.model;
 const PRICE_CENTS = Number(process.env.PACK_PRICE_CENTS || 500); // price of one pack
 const PACK_CREDITS = Number(process.env.PACK_CREDITS || 5);
 const FREE_CREDITS = Number(process.env.FREE_CREDITS || 2);
@@ -89,13 +95,13 @@ http.createServer(async (req, res) => {
     if (u.pathname === "/api/summarize" && req.method === "POST") {
       const { uid, url } = await body(req);
       if (!uid) return json(res, 400, { error: "Missing user id." });
-      if (!LLM_KEY) return json(res, 503, { error: "OPENAI_API_KEY (or GROQ_API_KEY) is not set." });
+      if (!LLM_KEY) return json(res, 503, { error: "No LLM key set (GEMINI_API_KEY, CEREBRAS_API_KEY, MISTRAL_API_KEY, GROQ_API_KEY or OPENAI_API_KEY)." });
       const usr = user(uid);
       if (usr.credits < 1) return json(res, 402, { error: "Out of credits. Buy a pack to continue." });
       usr.credits--; save();
       try {
         const summary = await summarize(await fetchPage(url));
-        db.calls++; db.llmCostUsd += LLM_COST_PER_CALL; save();
+        db.calls++; db.llmCostUsd += LLM.free ? 0 : LLM_COST_PER_CALL; save();
         return json(res, 200, { summary, credits: usr.credits });
       } catch (e) { usr.credits++; save(); return json(res, 400, { error: e.message, credits: usr.credits }); }
     }
